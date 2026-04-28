@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profil — Galoppade</title>
+
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('galoppade-theme');
+        if (t === 'light') document.documentElement.classList.add('theme-light');
+      } catch {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* Profil-spezifisches Layout */
+    .profil-wrap { padding: 50px 0 80px; }
+
+    .profil-header {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+      margin-bottom: 40px;
+    }
+    .profil-avatar {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      background: var(--surface-2);
+    }
+    .profil-name { font-family: var(--font-display); font-size: 2rem; font-weight: 500; line-height: 1.1; }
+    .profil-meta { color: var(--text-muted); font-size: 0.95rem; margin-top: 4px; }
+    .profil-actions { margin-left: auto; display: flex; gap: 10px; }
+
+    .level-card {
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 30px;
+      margin-bottom: 28px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 24px;
+      align-items: center;
+    }
+    .level-badge {
+      width: 88px; height: 88px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, var(--accent) 0%, var(--accent-deep) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      color: #1a1208;
+      box-shadow: 0 0 28px var(--accent-glow), inset 0 -4px 8px rgba(0,0,0,0.2);
+    }
+    .level-badge .num { font-size: 2.2rem; font-weight: 600; line-height: 1; }
+    .level-badge .lab { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.75; margin-top: 1px;}
+
+    .level-bar-wrap { flex: 1; }
+    .level-bar-text {
+      display: flex; justify-content: space-between;
+      font-size: 0.86rem; color: var(--text-muted); margin-bottom: 8px;
+    }
+    .level-bar-text strong { color: var(--text); font-weight: 600; }
+    .level-bar {
+      height: 12px;
+      background: var(--surface-3);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+      position: relative;
+      border: 1px solid var(--border-soft);
+    }
+    .level-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      border-radius: var(--radius-pill);
+      transition: width 0.6s var(--t-slow);
+    }
+    .level-xp-num {
+      font-family: var(--font-display);
+      font-size: 1.6rem; font-weight: 500;
+      color: var(--accent);
+      text-align: right;
+      line-height: 1;
+    }
+    .level-xp-num small { display: block; font-size: 0.8rem; font-family: var(--font-body); color: var(--text-dim); margin-top: 4px; letter-spacing: 0.1em; text-transform: uppercase; }
+
+    /* Stats */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 18px 18px;
+    }
+    .stat-card .lab {
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+    }
+    .stat-card .val {
+      font-family: var(--font-display);
+      font-size: 1.9rem;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1;
+    }
+    .stat-card .val.good { color: var(--leaf); }
+    .stat-card .val.bad  { color: var(--rust); }
+    .stat-card .sub { font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; }
+
+    /* Tipps */
+    .tips-section { margin-bottom: 40px; }
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      font-weight: 500;
+      margin-bottom: 18px;
+      color: var(--text);
+    }
+    .tips-grid { display: grid; gap: 14px; }
+    .tip-card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-left-width: 3px;
+      border-radius: var(--radius);
+      padding: 18px 22px;
+    }
+    .tip-card.tone-warn { border-left-color: var(--accent); }
+    .tip-card.tone-info { border-left-color: var(--text-dim); }
+    .tip-card.tone-good { border-left-color: var(--leaf); }
+    .tip-card .tip-title { font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .tip-card p { color: var(--text-muted); font-size: 0.94rem; line-height: 1.55; }
+
+    /* Sprung-Historie */
+    .history-section { margin-bottom: 30px; }
+    .history-list {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .history-row {
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      gap: 16px;
+      align-items: center;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-soft);
+      font-size: 0.92rem;
+    }
+    .history-row:last-child { border-bottom: none; }
+    .history-row .verdict-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+    }
+    .verdict-dot.good { background: var(--leaf); }
+    .verdict-dot.ok   { background: var(--accent); }
+    .verdict-dot.bad  { background: var(--rust); }
+    .history-row .verdict-name { color: var(--text); font-weight: 500; }
+    .history-row .ratio { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .history-row .ts    { color: var(--text-dim); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+
+    /* Empty States */
+    .empty-state {
+      text-align: center;
+      padding: 50px 20px;
+      color: var(--text-muted);
+    }
+    .empty-state h3 { color: var(--text); margin-bottom: 8px; font-family: var(--font-display); font-weight: 500; }
+    .empty-state p { margin-bottom: 20px; }
+
+    .login-required {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 50px 40px;
+      text-align: center;
+    }
+    .login-required h2 { font-family: var(--font-display); font-weight: 500; margin-bottom: 12px; }
+    .login-required p { margin-bottom: 24px; max-width: 460px; margin-left: auto; margin-right: auto; }
+
+    @media (max-width: 640px) {
+      .level-card { grid-template-columns: 1fr; text-align: center; gap: 16px; }
+      .level-xp-num { text-align: center; }
+      .profil-actions { width: 100%; }
+      .profil-actions .btn { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header (dasselbe wie auf der Landing) -->
+<header class="site-header">
+  <div class="container">
+    <nav class="nav">
+      <a class="brand" href="index.html" aria-label="Galoppade — Startseite">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <g fill="currentColor">
+            <path d="M14 58 L14 38 C14 30 18 24 26 21 L32 19 C34 12 40 8 47 9 C52 9.5 55 13 54 17 L50 22 C49 24 49 25 49 27 L49 32 C49 34 47 36 43 36 L41 36 C39 38 38 40 38 43 L38 58 Z" />
+            <path d="M44 11 L46 4 L50 13 Z" />
+          </g>
+          <circle cx="46" cy="19" r="1.6" fill="#0d0b08" />
+        </svg>
+        <span>Galoppade</span>
+      </a>
+
+      <div class="nav-links">
+        <a class="nav-link" href="index.html">Start</a>
+        <a class="nav-link" href="trainer.html">Trainer</a>
+        <a class="nav-link active" href="profil.html">Profil</a>
+
+        <div id="auth-slot" class="auth-widget">
+          <button id="btn-login" class="btn btn-google btn-sm always-visible" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.55c2.08-1.92 3.29-4.74 3.29-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.55-2.76c-.98.66-2.23 1.06-3.73 1.06-2.87 0-5.3-1.94-6.16-4.55H2.18v2.84A11 11 0 0 0 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09a6.6 6.6 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.07l3.66 2.84C6.7 7.32 9.13 5.38 12 5.38z"/>
+            </svg>
+            <span>Anmelden</span>
+          </button>
+          <div id="user-pill" class="auth-widget hidden">
+            <span id="level-pill" class="level-pill">Lvl 1</span>
+            <img id="user-avatar" class="avatar" alt="" />
+          </div>
+        </div>
+
+        <button class="theme-toggle" type="button" id="theme-toggle" aria-label="Hell/Dunkel umschalten">☾</button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<!-- Inhalt -->
+<main class="container profil-wrap">
+  <!-- A) Login-Banner — wenn Firebase verfügbar aber nicht eingeloggt UND keine lokalen Daten -->
+  <section id="login-required-block" class="login-required hidden">
+    <h2>Melde dich an, um deinen Fortschritt zu sehen</h2>
+    <p>Mit einem Google-Konto speichert Galoppade deinen Fortschritt geräteübergreifend, gibt dir Verbesserungsvorschläge und behält deine Sprung-Historie.</p>
+    <button id="btn-login-banner" class="btn btn-google" type="button">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.55c2.08-1.92 3.29-4.74 3.29-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.55-2.76c-.98.66-2.23 1.06-3.73 1.06-2.87 0-5.3-1.94-6.16-4.55H2.18v2.84A11 11 0 0 0 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09a6.6 6.6 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.07l3.66 2.84C6.7 7.32 9.13 5.38 12 5.38z"/>
+      </svg>
+      Mit Google anmelden
+    </button>
+  </section>
+
+  <!-- B) Profil-Inhalt -->
+  <section id="profil-content" class="hidden">
+
+    <div class="profil-header">
+      <img id="prof-avatar" class="profil-avatar" alt="" />
+      <div>
+        <div class="profil-name" id="prof-name">Reiter</div>
+        <div class="profil-meta" id="prof-meta">—</div>
+      </div>
+      <div class="profil-actions">
+        <a class="btn btn-primary btn-sm" href="trainer.html">Weiter trainieren</a>
+        <button id="btn-logout" class="btn btn-ghost btn-sm hidden" type="button">Abmelden</button>
+      </div>
+    </div>
+
+    <!-- Level -->
+    <div class="level-card">
+      <div class="level-badge">
+        <div style="text-align:center;">
+          <div class="num" id="prof-level">1</div>
+          <div class="lab">Level</div>
+        </div>
+      </div>
+      <div class="level-bar-wrap">
+        <div class="level-bar-text">
+          <span><strong id="prof-xp-into">0</strong> / <span id="prof-xp-span">50</span> XP</span>
+          <span>nächstes Level: <strong id="prof-xp-next">50</strong> XP</span>
+        </div>
+        <div class="level-bar"><div class="level-bar-fill" id="prof-level-bar"></div></div>
+      </div>
+      <div class="level-xp-num">
+        <span id="prof-xp-total">0</span>
+        <small>Gesamt-XP</small>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="lab">Versuche gesamt</div>
+        <div class="val" id="stat-total">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="lab">Perfekt</div>
+        <div class="val good" id="stat-perfect">0</div>
+        <div class="sub" id="stat-perfect-pct">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="lab">Sauber</div>
+        <div class="val good" id="stat-good">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="lab">Stange gerissen</div>
+        <div class="val bad" id="stat-knocked">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="lab">Verweigerungen</div>
+        <div class="val bad" id="stat-refused">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="lab">Bester Take-off</div>
+        <div class="val" id="stat-best">—</div>
+        <div class="sub">×Hürdenhöhe</div>
+      </div>
+    </div>
+
+    <!-- Tipps -->
+    <section class="tips-section">
+      <h3 class="section-title">Verbesserungsvorschläge</h3>
+      <div class="tips-grid" id="tips-list"></div>
+    </section>
+
+    <!-- Historie -->
+    <section class="history-section">
+      <h3 class="section-title">Letzte Sprünge</h3>
+      <div class="history-list" id="history-list"></div>
+    </section>
+
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <span>Galoppade · gebaut mit Three.js · &copy; 2026</span>
+    <span><a href="trainer.html">Trainer</a> · <a href="index.html">Start</a></span>
+  </div>
+</footer>
+
+<script>
+  const themeToggle = document.getElementById('theme-toggle');
+  function syncThemeIcon() {
+    const isLight = document.documentElement.classList.contains('theme-light');
+    themeToggle.textContent = isLight ? '☀' : '☾';
+  }
+  syncThemeIcon();
+  themeToggle.addEventListener('click', () => {
+    document.documentElement.classList.toggle('theme-light');
+    const isLight = document.documentElement.classList.contains('theme-light');
+    try { localStorage.setItem('galoppade-theme', isLight ? 'light' : 'dark'); } catch {}
+    syncThemeIcon();
+  });
+</script>
+<script type="module" src="app.js"></script>
+<script type="module" src="profil.js"></script>
+</body>
+</html>

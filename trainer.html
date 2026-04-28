@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trainer — Galoppade</title>
+  <meta name="description" content="3D-Reit-Trainer im Browser. Stride anpassen, Take-off treffen, lernen." />
+
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('galoppade-theme');
+        if (t === 'light') document.documentElement.classList.add('theme-light');
+      } catch {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* Trainer-spezifisches CSS — überschreibt Body, weil hier Vollbild gewünscht. */
+    html, body { height: 100%; overflow: hidden; }
+    body { background: #0a0805; }
+
+    .trainer-root {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    /* === Top-bar (über dem 3D-Canvas) === */
+    .trainer-topbar {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 22px;
+      background: linear-gradient(to bottom, rgba(10, 8, 5, 0.85), transparent);
+      pointer-events: none;
+    }
+    .trainer-topbar > * { pointer-events: auto; }
+
+    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+    .top-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(31, 26, 20, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--t-fast);
+      text-decoration: none;
+    }
+    .top-btn:hover { background: rgba(53, 43, 31, 0.85); color: var(--accent); border-color: var(--accent); }
+    .top-btn svg { width: 16px; height: 16px; flex: none; }
+    .top-btn.icon-only { padding: 0; width: 38px; justify-content: center; }
+
+    .session-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      background: rgba(31, 26, 20, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    .session-pill strong { color: var(--accent); font-weight: 600; }
+
+    /* === HUD === */
+    .hud {
+      position: absolute;
+      top: 78px;
+      left: 22px;
+      z-index: 15;
+      display: grid;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .hud-card {
+      background: rgba(31, 26, 20, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      min-width: 180px;
+    }
+    .hud-card .label {
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 2px;
+    }
+    .hud-card .value {
+      font-family: var(--font-display);
+      font-size: 1.6rem;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.1;
+    }
+    .hud-card .value .unit {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .stride-bar {
+      width: 160px;
+      height: 4px;
+      background: var(--surface-3);
+      border-radius: 2px;
+      margin-top: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+    .stride-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      border-radius: 2px;
+      transition: width 0.18s ease;
+    }
+
+    /* Distance-Indikator: zeigt Hürdenabstand */
+    .distance-bar {
+      width: 200px;
+      height: 6px;
+      background: var(--surface-3);
+      border-radius: 3px;
+      margin-top: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .distance-bar-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 100%;
+      background: var(--leaf);
+      border-radius: 3px;
+      transition: width 0.1s linear;
+    }
+
+    /* === Stride-Buttons (unten Mitte) === */
+    .stride-controls {
+      position: absolute;
+      bottom: 36px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .stride-btn {
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(31, 26, 20, 0.92), rgba(53, 43, 31, 0.92));
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-size: 2.4rem;
+      font-weight: 400;
+      line-height: 1;
+      transition: all var(--t-fast);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.05);
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .stride-btn:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 6px var(--accent-glow); }
+    .stride-btn:active { transform: translateY(0) scale(0.96); }
+    .stride-btn span { transform: translateY(-3px); }
+
+    .stride-readout {
+      min-width: 130px;
+      height: 64px;
+      padding: 0 24px;
+      background: rgba(31, 26, 20, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow);
+    }
+    .stride-readout .label {
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .stride-readout .value {
+      font-family: var(--font-display);
+      font-size: 1.6rem;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+
+    /* === Settings-Panel === */
+    .settings-panel {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(360px, 90vw);
+      z-index: 30;
+      background: rgba(20, 17, 13, 0.97);
+      backdrop-filter: blur(14px);
+      border-left: 1px solid var(--border);
+      padding: 28px 26px;
+      transform: translateX(100%);
+      transition: transform var(--t-slow);
+      overflow-y: auto;
+    }
+    .settings-panel.open { transform: translateX(0); }
+
+    .settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    .settings-head h3 { font-family: var(--font-display); font-size: 1.4rem; font-weight: 500; color: var(--text); }
+
+    .settings-group { margin-bottom: 22px; }
+    .settings-group label.field-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .settings-group label.field-label .val {
+      font-family: var(--font-display);
+      color: var(--accent);
+      font-size: 1rem;
+      font-weight: 500;
+    }
+    .settings-group input[type=range] {
+      width: 100%;
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    .settings-group input[type=range]::-webkit-slider-runnable-track {
+      height: 4px;
+      background: var(--surface-3);
+      border-radius: 2px;
+    }
+    .settings-group input[type=range]::-moz-range-track {
+      height: 4px;
+      background: var(--surface-3);
+      border-radius: 2px;
+    }
+    .settings-group input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg);
+      margin-top: -7px;
+      cursor: pointer;
+      transition: transform var(--t-fast);
+    }
+    .settings-group input[type=range]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg);
+      cursor: pointer;
+    }
+    .settings-group input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.15); }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-top: 1px solid var(--border-soft);
+    }
+    .checkbox-row label { font-size: 0.92rem; color: var(--text); }
+    .toggle-switch {
+      position: relative;
+      width: 42px;
+      height: 24px;
+      background: var(--surface-3);
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: background var(--t-fast);
+    }
+    .toggle-switch.on { background: var(--accent); }
+    .toggle-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 18px; height: 18px;
+      background: var(--bg);
+      border-radius: 50%;
+      transition: transform var(--t-fast);
+    }
+    .toggle-switch.on::after { transform: translateX(18px); background: var(--bg-deep); }
+
+    .settings-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .settings-actions .btn { flex: 1; padding: 10px 14px; font-size: 0.88rem; }
+
+    /* === Ergebnis-Overlay === */
+    .verdict-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 8, 5, 0.78);
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--t-mid);
+    }
+    .verdict-overlay.show { opacity: 1; pointer-events: auto; }
+
+    .verdict-card {
+      background: linear-gradient(180deg, var(--surface) 0%, var(--bg-deep) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 38px 44px;
+      max-width: 460px;
+      width: calc(100% - 40px);
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+      transform: scale(0.94) translateY(8px);
+      transition: transform var(--t-mid);
+    }
+    .verdict-overlay.show .verdict-card { transform: scale(1) translateY(0); }
+
+    .verdict-card .verdict-label {
+      font-size: 0.78rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+    .verdict-card h2 {
+      font-family: var(--font-display);
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      margin-bottom: 22px;
+    }
+    .verdict-card.tone-good h2 { color: var(--leaf); }
+    .verdict-card.tone-ok   h2 { color: var(--accent); }
+    .verdict-card.tone-bad  h2 { color: var(--rust); }
+
+    .verdict-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .verdict-stat {
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 14px 12px;
+    }
+    .verdict-stat .label {
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+    .verdict-stat .value {
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .verdict-tip {
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      text-align: left;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+      line-height: 1.55;
+    }
+    .verdict-tip strong { color: var(--text); display: block; margin-bottom: 4px; }
+
+    .verdict-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+    }
+    .verdict-actions .btn { flex: 1; max-width: 180px; }
+
+    /* === Start-Hinweis (vor erstem Klick) === */
+    .start-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 150px;
+      transform: translateX(-50%);
+      z-index: 14;
+      padding: 10px 18px;
+      background: rgba(31, 26, 20, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      animation: pulse-hint 2.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .start-hint.hidden { display: none; }
+    @keyframes pulse-hint {
+      0%, 100% { opacity: 0.85; }
+      50%      { opacity: 0.45; }
+    }
+
+    /* === Loading-Screen === */
+    .loading-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 18px;
+      transition: opacity var(--t-slow);
+    }
+    .loading-screen.gone { opacity: 0; pointer-events: none; }
+    .loader-spin {
+      width: 44px; height: 44px;
+      border: 3px solid var(--surface-3);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Marker-Indikatoren werden in Three.js gemacht; hier kein extra DOM. */
+
+    /* === Responsive === */
+    @media (max-width: 640px) {
+      .hud { left: 12px; top: 64px; }
+      .hud-card { min-width: 140px; padding: 10px 14px; }
+      .hud-card .value { font-size: 1.3rem; }
+      .stride-btn { width: 72px; height: 72px; font-size: 2rem; }
+      .stride-readout { min-width: 100px; height: 56px; padding: 0 16px; }
+      .stride-readout .value { font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="trainer-root">
+
+  <!-- Topbar -->
+  <div class="trainer-topbar">
+    <div class="topbar-left">
+      <a class="top-btn" href="index.html" aria-label="Zur Startseite">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        <span>Start</span>
+      </a>
+      <div class="session-pill">
+        Session: <strong id="session-attempts">0</strong> Versuche · <strong id="session-perfect">0</strong> perfekt
+      </div>
+    </div>
+    <div class="topbar-right">
+      <!-- Auth-Slot -->
+      <div id="auth-slot">
+        <button id="btn-login" class="top-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.55c2.08-1.92 3.29-4.74 3.29-8.09z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.55-2.76c-.98.66-2.23 1.06-3.73 1.06-2.87 0-5.3-1.94-6.16-4.55H2.18v2.84A11 11 0 0 0 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09a6.6 6.6 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.07l3.66 2.84C6.7 7.32 9.13 5.38 12 5.38z"/>
+          </svg>
+          <span>Anmelden</span>
+        </button>
+        <div id="user-pill" class="hidden" style="display:flex;align-items:center;gap:10px;">
+          <span id="level-pill" class="session-pill" style="color:var(--accent);font-weight:600;">Lvl 1</span>
+          <a href="profil.html" class="top-btn icon-only" aria-label="Profil">
+            <img id="user-avatar" alt="" style="width:30px;height:30px;border-radius:50%;object-fit:cover;" />
+          </a>
+        </div>
+      </div>
+
+      <button class="top-btn icon-only" id="btn-settings" aria-label="Einstellungen" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+
+      <button class="top-btn icon-only" id="btn-restart" aria-label="Neustart" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7L23 10"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Three.js Canvas -->
+  <div id="canvas-host"></div>
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="hud-card">
+      <div class="label">Stride</div>
+      <div class="value"><span id="hud-stride">3.50</span><span class="unit">m</span></div>
+      <div class="stride-bar"><div class="stride-bar-fill" id="hud-stride-bar"></div></div>
+    </div>
+    <div class="hud-card">
+      <div class="label">Hürde in</div>
+      <div class="value"><span id="hud-distance">25.0</span><span class="unit">m</span></div>
+      <div class="distance-bar"><div class="distance-bar-fill" id="hud-distance-bar"></div></div>
+    </div>
+    <div class="hud-card">
+      <div class="label">Galoppsprünge bis Hürde</div>
+      <div class="value"><span id="hud-strides">7</span></div>
+    </div>
+  </div>
+
+  <!-- Stride-Buttons -->
+  <div class="stride-controls">
+    <button class="stride-btn" id="btn-stride-down" aria-label="Stride verkürzen">
+      <span>−</span>
+    </button>
+    <div class="stride-readout">
+      <div class="label">Stride</div>
+      <div class="value"><span id="readout-stride">3.50</span> m</div>
+    </div>
+    <button class="stride-btn" id="btn-stride-up" aria-label="Stride verlängern">
+      <span>+</span>
+    </button>
+  </div>
+
+  <div class="start-hint" id="start-hint">Mit den Tasten ← → kannst du den Stride auch über die Tastatur steuern</div>
+
+  <!-- Settings -->
+  <aside class="settings-panel" id="settings-panel" aria-hidden="true">
+    <div class="settings-head">
+      <h3>Einstellungen</h3>
+      <button class="top-btn icon-only" id="btn-settings-close" aria-label="Schließen" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="settings-group">
+      <label class="field-label" for="set-stride">Start-Stride <span class="val" id="set-stride-val">3.50 m</span></label>
+      <input type="range" id="set-stride" min="2.5" max="5.5" step="0.1" value="3.5" />
+    </div>
+
+    <div class="settings-group">
+      <label class="field-label" for="set-speed">Galopp-Tempo <span class="val" id="set-speed-val">7.0 m/s</span></label>
+      <input type="range" id="set-speed" min="4.5" max="10" step="0.1" value="7" />
+    </div>
+
+    <div class="settings-group">
+      <label class="field-label" for="set-fence">Hürdenhöhe <span class="val" id="set-fence-val">0.90 m</span></label>
+      <input type="range" id="set-fence" min="0.4" max="1.5" step="0.05" value="0.9" />
+    </div>
+
+    <div class="settings-group">
+      <label class="field-label" for="set-approach">Anlaufstrecke <span class="val" id="set-approach-val">28 m</span></label>
+      <input type="range" id="set-approach" min="15" max="50" step="1" value="28" />
+    </div>
+
+    <div class="checkbox-row">
+      <label for="tog-marker">Idealen Take-off-Punkt anzeigen</label>
+      <div class="toggle-switch on" id="tog-marker" role="checkbox" aria-checked="true" tabindex="0"></div>
+    </div>
+
+    <div class="checkbox-row">
+      <label for="tog-strides">Galoppsprünge zählen (Boden-Marker)</label>
+      <div class="toggle-switch" id="tog-strides" role="checkbox" aria-checked="false" tabindex="0"></div>
+    </div>
+
+    <div class="settings-actions">
+      <button class="btn btn-ghost" id="btn-restart-from-settings" type="button">Neustart</button>
+      <button class="btn btn-primary" id="btn-apply" type="button">Übernehmen</button>
+    </div>
+  </aside>
+
+  <!-- Verdict -->
+  <div class="verdict-overlay" id="verdict-overlay" aria-hidden="true">
+    <div class="verdict-card" id="verdict-card">
+      <div class="verdict-label" id="verdict-eyebrow">Auswertung</div>
+      <h2 id="verdict-title">Perfekt!</h2>
+      <div class="verdict-stats">
+        <div class="verdict-stat">
+          <div class="label">Take-off bei</div>
+          <div class="value"><span id="verdict-distance">—</span> m</div>
+        </div>
+        <div class="verdict-stat">
+          <div class="label">Verhältnis</div>
+          <div class="value"><span id="verdict-ratio">—</span>×</div>
+        </div>
+      </div>
+      <div class="verdict-tip" id="verdict-tip">
+        <strong>Tipp</strong>
+        <span id="verdict-tip-body">—</span>
+      </div>
+      <div class="verdict-actions">
+        <button class="btn btn-ghost" id="btn-verdict-dismiss" type="button">Schließen</button>
+        <button class="btn btn-primary" id="btn-verdict-restart" type="button">Nochmal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading-screen" id="loading">
+    <div class="loader-spin"></div>
+    <div style="font-family:var(--font-display);font-size:1.2rem;color:var(--text-muted);">Reitplatz wird vorbereitet…</div>
+  </div>
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module" src="app.js"></script>
+<script type="module" src="trainer.js"></script>
+<script>
+  const themeBtnHost = document.querySelector('.topbar-right');
+</script>
+</body>
+</html>
